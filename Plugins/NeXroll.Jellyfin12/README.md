@@ -12,6 +12,10 @@ but has its own project, metadata, and package output.
 Use the package for your server version. Both contain `NeXroll.Jellyfin.dll`
 and use the same plugin ID and configuration, so install only one variant.
 
+The Jellyfin 12 build is also committed at `Plugins/NeXroll.Jellyfin12.dll`
+(version 1.15.3.0). Rename it to `NeXroll.Jellyfin.dll` and install it with
+this folder's `meta.json` and `../NeXroll.Jellyfin/thumb.png`.
+
 ## Build
 
 For installation and future automatic updates, use the [Jellyfin plugin repository](../jellyfin/README.md). Existing manual installations need the one-time migration described there.
