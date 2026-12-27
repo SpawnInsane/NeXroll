@@ -22,6 +22,7 @@ export const RULE_KINDS = [
   { value: 'file_name', label: 'File path contains (Jellyfin & Emby)', short: 'File path (Jellyfin & Emby)', playback: true },
   { value: 'audio_format', label: 'Stored audio format (Jellyfin & Emby)', short: 'Audio format (Jellyfin & Emby)', playback: true },
   { value: 'media_type', label: 'Movie or episode (Jellyfin & Emby)', short: 'Media type (Jellyfin & Emby)', playback: true },
+  { value: 'binge_first', label: 'First episode of a binge (Jellyfin & Emby)', short: 'First of a binge (Jellyfin & Emby)', playback: true },
   { value: 'server', label: 'Media server', short: 'Media server', playback: false },
 ];
 
@@ -54,8 +55,25 @@ export const WEEKDAYS = [
 
 const SOURCE_WORDS = { both: 'movie or TV', movies: 'movie', tv: 'TV' };
 
+// The binge rule's window: minutes after the last episode of a show starting
+// another one still counts as the same binge. Mirrors sequence_conditions.py.
+export const BINGE_DEFAULT_WINDOW_MINUTES = 120;
+export const BINGE_MAX_WINDOW_MINUTES = 1440;
+
+export const bingeWindowMinutes = (rule) => {
+  const minutes = parseInt(rule && rule.window_minutes, 10);
+  return Math.max(1, Math.min(Number.isFinite(minutes) ? minutes : BINGE_DEFAULT_WINDOW_MINUTES, BINGE_MAX_WINDOW_MINUTES));
+};
+
+export const bingeWindowText = (rule) => {
+  const minutes = bingeWindowMinutes(rule);
+  if (minutes % 60 === 0) return `${minutes / 60} hour${minutes === 60 ? '' : 's'}`;
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+};
+
 export const defaultRule = (kind = 'trailers_available') => {
   if (kind === 'media_type') return { kind, value: 'movie' };
+  if (kind === 'binge_first') return { kind, window_minutes: BINGE_DEFAULT_WINDOW_MINUTES };
   if (kind === 'genre' || kind === 'tag' || kind === 'file_name') return { kind, values: [] };
   if (kind === 'server') return { kind, values: ['jellyfin'] };
   if (kind === 'audio_format') return { kind, track: 'default', values: [] };
@@ -192,6 +210,12 @@ export const describeRule = (rule) => {
     }
     case 'media_type':
       return `${not ? 'not ' : ''}playing ${rule.value === 'episode' ? 'a TV episode' : 'a movie'}`;
+    case 'binge_first': {
+      const span = bingeWindowText(rule);
+      return not
+        ? `another episode of the show started in the last ${span} (continuing a binge)`
+        : `the first episode of a binge (no episode of the show in the last ${span})`;
+    }
     case 'audio_format': {
       const values = Array.isArray(rule.values) ? rule.values : [];
       const subject = rule.track === 'any' ? 'any stored audio track' : 'the stored default audio track';

@@ -384,7 +384,8 @@ def playback_context(db, media_type: Optional[str] = None,
                      item_id: Optional[str] = None,
                      server_type: Optional[str] = None,
                      genres: Optional[list] = None, audio_format: Optional[str] = None,
-                     tags: Optional[list] = None, file_path: Optional[str] = None) -> PlaybackContext:
+                     tags: Optional[list] = None, file_path: Optional[str] = None,
+                     binge=None) -> PlaybackContext:
     """The facts a block condition may ask about, for one resolution pass.
 
     ``media_type`` is what is about to play when the caller knows it: the
@@ -396,6 +397,11 @@ def playback_context(db, media_type: Optional[str] = None,
     only if a genre rule actually asks. Plex callers pass neither, so genre
     rules are unknown there and count as not met. ``tags`` and ``file_path``
     work the same way for tag and file path rules.
+
+    ``binge`` is the episode's place in its show's binge session (a
+    sequence_conditions.BingeState), recorded by the plugin request before the
+    intros are resolved. None means unknown: not an episode, or a plugin that
+    did not name the show and viewer.
     """
     looked_up = {}
 
@@ -437,6 +443,7 @@ def playback_context(db, media_type: Optional[str] = None,
         now=now or _localized_now(db),
         media_type=(str(media_type).lower() if media_type else None),
         server=normalize_server(server_type),
+        binge=binge,
         trailer_count=lambda source: len(eligible_nexup_trailers(db, source)),
         genre_lookup=genre_lookup,
         tag_lookup=tag_lookup,

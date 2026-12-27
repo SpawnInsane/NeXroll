@@ -104,6 +104,7 @@ Things to know:
 | **Tag** | What is about to play has any of the chosen tags | Jellyfin, Emby |
 | **File path contains** | The file path of what is about to play contains any of the chosen text | Jellyfin, Emby |
 | **Movie or episode** | What is about to play is a movie, or a TV episode | Jellyfin, Emby (on Plex it is always a movie) |
+| **First episode of a binge** | No other episode of the same show was started by this viewer within the chosen window | Jellyfin, Emby |
 | **Media server** | The prerolls are for one of the chosen servers | Plex, Jellyfin, Emby |
 
 ### Trailers available
@@ -180,6 +181,20 @@ The capability boundary follows the [Jellyfin intro interface](https://raw.githu
 
 Plays a block only before movies, or only before TV episodes. Plex only runs prerolls before movies, so on Plex this rule always sees a movie.
 
+### First episode of a binge (Jellyfin & Emby)
+
+Plays a block only when the TV episode about to start is the first episode of that show's binge session: no other episode of the same show has been started by that viewer on that server within the window.
+
+- **Window:** choose how far back NeXroll looks, in minutes. The default is 120 (two hours); anything from 1 to 1440 (24 hours) is allowed. The window slides forward with every episode started, so the show counts as being mid-binge while the viewer keeps going.
+- **Per viewer, per show, per server:** only the same viewer's episodes of the same show on the same server count. Another viewer starting the same show, a different show, or a movie in between does not affect the rule.
+- **Starting the same episode again** (resume, restart, or a retry) still counts as that episode's first showing, so the block can play again.
+- **Otherwise = Skip this block** to play nothing before later episodes of a binge. Leave the block's **Otherwise** as **Skip this block** when the block is an extra that should only open a binge; choose a category or trailers if you would rather play something different before later episodes.
+- **Plex:** the rule is never met, because Plex only runs prerolls before movies. Plex viewers get the block's **Otherwise**.
+- **Plugin:** the rule needs the NeXroll Intros plugin to send the show and viewer with each intros request: plugin 1.14.3.0 (Jellyfin 10.11 and Emby) or 1.15.3.0 (Jellyfin 12) or later. Older plugins leave the rule unknown, which counts as not met, so the **Otherwise** plays.
+- **Preview:** in the Sequence Preview window, the **Binge session** selector chooses what to preview: **Unknown / Plex**, **First episode of a show**, or **Later episode (continuing a binge)**.
+
+**Example:** Put a "Previously on..." recap or a binge-opening bumper in its own category or as a fixed block, add **when First episode of a binge**, and set **Otherwise** to **Skip this block**. The first episode of each binge opens with the bumper; later episodes play nothing before them.
+
 ### Media server
 
 > **New in 2.2.1.**
@@ -194,13 +209,14 @@ NeXroll knows Plex from applying the schedule to it, and the Jellyfin and Emby p
 
 In Advanced mode, the builder shows a **What each server can check** panel. Here is what it means.
 
-**Jellyfin and Emby** ask NeXroll what to play at the moment playback starts, through the NeXroll Intros plugin. The plugin says which title is starting, so NeXroll can check its genre, tags and file path, and whether it is a movie or an episode. Stored audio rules can also query that title's file metadata. Audio metadata is cached for up to 60 seconds; the intro request does not identify the client-selected track or transcoded output.
+**Jellyfin and Emby** ask NeXroll what to play at the moment playback starts, through the NeXroll Intros plugin. The plugin says which title is starting, so NeXroll can check its genre, tags and file path, and whether it is a movie or an episode. For TV episodes, the plugin also sends which show and viewer the episode belongs to, which is what **First episode of a binge** uses. Stored audio rules can also query that title's file metadata. Audio metadata is cached for up to 60 seconds; the intro request does not identify the client-selected track or transcoded output.
 
 **Plex** works differently. NeXroll gives Plex one preroll list in advance, and Plex plays it before every movie. Plex never tells NeXroll which movie is starting, so:
 
 - **Trailers available** and **Time of day** work. NeXroll re-checks them every 3 minutes and updates Plex when the answer changes.
 - **Genre**, **Tag**, **File path contains** and **Stored audio format** are unknown on Plex, so the block plays its **Otherwise**, even for **unless**.
 - **Movie or episode** always sees a movie.
+- **First episode of a binge** is unknown on Plex, so the block plays its **Otherwise**.
 - **Media server** always knows it is Plex.
 
 Blocks that use a Jellyfin & Emby rule are labelled **Jellyfin & Emby** in the list, on the block's settings, and on Flow view's IF nodes.
@@ -265,6 +281,7 @@ Click **Preview** to play the sequence as a viewer would see it right now.
 - For a sequence with **Media server** rules, **Preview for** picks the server: Plex, Jellyfin or Emby.
 - For a sequence with **Tag** rules, **Preview with tag** picks one of the tags the sequence uses, or **Unknown / Plex**.
 - For a sequence with **File path contains** rules, type a file path into **Preview with file path** and press Enter, for example `Dune (2021) - IMAX.mkv`. Leave it empty to preview as Plex.
+- For a sequence with **First episode of a binge** rules, **Binge session** picks **Unknown / Plex**, **First episode of a show**, or **Later episode (continuing a binge)**.
 
 ---
 

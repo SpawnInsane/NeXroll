@@ -1,5 +1,15 @@
 ﻿# Changelog
 
+## [Unreleased]
+
+> New sequence rule: **First episode of a binge** plays a block only when the episode about to start opens a binge, so later episodes can skip it.
+
+### Added
+
+- **First episode of a binge**, a new Advanced-mode sequence condition for Jellyfin and Emby. It is met when the TV episode starting is the first of that show's binge session: no other episode of the same show was started by that viewer on that server within the window, 2 hours (120 minutes) by default and adjustable from 1 minute to 24 hours. The window slides with every episode started, and starting the same episode again (resume or restart) still counts as its first showing. Different shows, movies and other viewers do not affect it. Set the block's **Otherwise** to **Skip this block** to play nothing before later episodes of a binge.
+- **Requires the NeXroll Intros plugin 1.14.3.0** (Jellyfin 10.11 and Emby) or **1.15.3.0** (Jellyfin 12) or later, which sends the show and viewer with each intros request. Older plugins leave the rule unknown, which counts as not met. The rule is Jellyfin and Emby only; on Plex it is unknown and the block plays its **Otherwise**.
+- **Sequence Preview** has a **Binge session** selector for sequences that use the rule: **Unknown / Plex**, **First episode of a show**, or **Later episode (continuing a binge)**.
+
 ## [2.6.1] - 12-15-2026
 
 > One NeX-Up fix: the 4K and Best available trailer quality settings download 4K trailers instead of stopping at 1080p.

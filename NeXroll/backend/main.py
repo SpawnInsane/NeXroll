@@ -71,7 +71,8 @@ from backend.scheduler import (
     drop_trailer_prerolls,
     _generated_preroll_path,
 )
-from backend.sequence_conditions import block_to_play, describe_condition
+from backend.sequence_conditions import BingeState, block_to_play, describe_condition
+from backend import binge_sessions
 from backend import trailer_language
 from backend.radarr_connector import normalize_trailer_quality
 from backend import radarr_servers
@@ -26428,6 +26429,7 @@ def evaluate_sequence_conditions(
     server: Optional[str] = Query(None, description="Media server to evaluate as (plex, jellyfin, emby); omit for unknown"),
     tags: Optional[str] = Query(None, description="Comma-separated tags to evaluate as; omit for unknown, as on Plex"),
     file_path: Optional[str] = Query(None, description="File path to evaluate as; omit for unknown, as on Plex"),
+    binge: Optional[str] = Query(None, description="Simulated binge position: 'first' or 'later' (an episode)"),
 ):
     """Say, for each block, what would play in its slot right now.
 
@@ -26443,6 +26445,19 @@ def evaluate_sequence_conditions(
         raise HTTPException(status_code=422, detail="Unknown preview audio format")
     if server is not None and server.strip().lower() not in ("plex", "jellyfin", "emby"):
         raise HTTPException(status_code=422, detail="Unknown preview media server")
+    binge_state = None
+    if binge is not None:
+        position = binge.strip().lower()
+        if position not in ("first", "later"):
+            raise HTTPException(status_code=422, detail="Unknown preview binge position")
+        if position == "first":
+            binge_state = BingeState(current_item_id="preview-episode")
+        else:
+            # A later episode: the previous one started just now, so every
+            # window the rule can ask for still counts as continuing a binge.
+            binge_state = BingeState(current_item_id="preview-episode",
+                                     previous_item_id="preview-previous",
+                                     previous_played_at=utcnow())
     ctx = playback_context(
         db,
         media_type=media_type,
@@ -26451,6 +26466,7 @@ def evaluate_sequence_conditions(
         audio_format=audio_format,
         tags=[t.strip() for t in tags.split(",") if t.strip()] if tags else None,
         file_path=file_path.strip() if file_path and file_path.strip() else None,
+        binge=binge_state,
     )
     results = []
     for block_index, block in enumerate(blocks):
@@ -31524,6 +31540,7 @@ def plugin_get_intros(
     media_type: Optional[str] = Query(None, description="Media type (Movie, Episode, etc.)"),
     item_id: Optional[str] = Query(None, description="Media item ID, used to look up its genres"),
     genres: Optional[str] = Query(None, description="Comma-separated genres, if the plugin already knows them"),
+    series_id: Optional[str] = Query(None, description="Series ID of the TV episode starting (binge sessions)"),
     whole: Optional[str] = Query(None, alias="all", description="1 = every preroll that could play (for the plugin's file cache)"),
 ):
     """
@@ -31573,6 +31590,20 @@ def plugin_get_intros(
         if not whole_pool:
             # A playback is starting; automatic updates wait for a quiet hour.
             self_update.note_playback()
+        # An episode names its show and viewer so the "First episode of a binge"
+        # rule can tell a show's first episode from the next one in the run.
+        # The plugin sends series_id and X-Plugin-User-Id; an older one sends
+        # neither, which leaves the rule unknown rather than guessing.
+        binge = None
+        if not whole_pool and (media_type or "").strip().lower() == "episode":
+            binge = binge_sessions.note_episode_play(
+                db,
+                server_type=server_type,
+                user_key=(request.headers.get("X-Plugin-User-Id") or request.query_params.get("user_id") or ""),
+                series_id=series_id,
+                item_id=item_id,
+                now=utcnow(),
+            )
         result = _resolve_current_intros(
             db,
             media_type=media_type,
@@ -31580,6 +31611,7 @@ def plugin_get_intros(
             server_type=request.headers.get("X-Plugin-Server-Type"),
             genres=[g.strip() for g in genres.split(",") if g.strip()] if genres else None,
             whole_pool=whole_pool,
+            binge=binge,
         )
         paths = result.get("paths", [])
         mode = result.get("mode", "shuffle")
@@ -32167,7 +32199,8 @@ def _bootstrap_jellyfin_from_env() -> None:
 
 def _resolve_current_intros(db: Session, media_type: Optional[str] = None,
                             item_id: Optional[str] = None, server_type: Optional[str] = None,
-                            genres: Optional[list] = None, whole_pool: bool = False) -> dict:
+                            genres: Optional[list] = None, whole_pool: bool = False,
+                            binge: Optional[BingeState] = None) -> dict:
     """
     Resolve the currently-active preroll paths based on scheduler / filler
     state and return them as a dict:
@@ -32177,6 +32210,9 @@ def _resolve_current_intros(db: Session, media_type: Optional[str] = None,
     ``media_type`` and ``item_id`` describe what the plugin is about to play,
     for sequence blocks whose Advanced-mode condition depends on it (media
     type, genre). Genres are only looked up if such a rule asks.
+
+    ``binge`` is the episode's place in its show's binge session, recorded by
+    the plugin request before this call; None leaves the binge rule unknown.
 
     ``whole_pool`` (the Emby plugin's cache sync) lists every file an active
     sequence could play instead of resolving one playback.
@@ -32195,7 +32231,7 @@ def _resolve_current_intros(db: Session, media_type: Optional[str] = None,
     # One context per request, so every block's condition sees the same moment
     # and the same media item.
     playback = playback_context(db, media_type=media_type, item_id=item_id,
-                                server_type=server_type, genres=genres)
+                                server_type=server_type, genres=genres, binge=binge)
 
     def _resolve_blocks(blocks: list, rotation_scope: tuple,
                         fallback_category_id: int | None = None) -> list[str]:

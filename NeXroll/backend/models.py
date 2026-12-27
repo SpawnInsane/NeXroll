@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Text, Float, Table, event
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Text, Float, Table, UniqueConstraint, event
 from sqlalchemy.orm import relationship
 from backend.database import Base
 import datetime
@@ -664,6 +664,27 @@ class PrerollLoudness(Base):
     target_lufs = Column(Float, nullable=True)
     gain_db = Column(Float, nullable=True)
     limited = Column(Boolean, default=False)  # peaks allowed less than the target asked
+
+
+class BingeSession(Base):
+    """The last episode of a show a viewer started, for the binge rule.
+
+    One row per (media server, viewer, series): which episode was started last
+    and when (naive UTC). See backend/binge_sessions.py and the "First episode
+    of a binge" sequence condition. Its own table so installs that never use
+    the rule are unaffected.
+    """
+    __tablename__ = "binge_sessions"
+    __table_args__ = (
+        UniqueConstraint("server_type", "user_key", "series_id", name="uq_binge_session"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    server_type = Column(String, nullable=False, default="")
+    user_key = Column(String, nullable=False, default="")
+    series_id = Column(String, nullable=False, index=True)
+    last_item_id = Column(String, nullable=True)
+    last_played_at = Column(DateTime, nullable=True, index=True)
 
 
 class Session(Base):

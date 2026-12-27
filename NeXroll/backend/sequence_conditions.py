@@ -56,6 +56,11 @@ Rule kinds:
                       path contains any of them, e.g. "IMAX" (Jellyfin/Emby only)
   audio_format        values: supported stored codecs; track: default|any.
                       Unknown metadata stays unknown even when negated.
+  binge_first         window_minutes: int (default 120, 1..1440); met when the
+                      TV episode starting is the first of its show's binge
+                      session: no other episode of the same show was started by
+                      this viewer on this server within the window (Jellyfin/Emby
+                      only; the plugin sends the show and viewer).
 Any rule may set ``"negate": true`` to mean "not".
 """
 
@@ -65,7 +70,9 @@ import datetime
 from dataclasses import dataclass, field, replace
 from typing import Callable, Optional
 
-RULE_KINDS = ("trailers_available", "media_type", "time_window", "genre", "tag", "file_name", "audio_format", "server")
+from backend.timeutil import utcnow
+
+RULE_KINDS = ("trailers_available", "media_type", "time_window", "genre", "tag", "file_name", "audio_format", "server", "binge_first")
 
 # The media servers a "server" rule can name. Plex is known from its apply
 # paths, Jellyfin and Emby from the X-Plugin-Server-Type header their plugins send.
@@ -79,13 +86,35 @@ def normalize_server(value) -> Optional[str]:
 
 # Rules that need to know what is about to play. Only the Jellyfin/Emby plugin
 # can tell NeXroll that; Plex applies one list to every movie.
-PLAYBACK_RULES = ("media_type", "genre", "tag", "file_name", "audio_format")
+PLAYBACK_RULES = ("media_type", "genre", "tag", "file_name", "audio_format", "binge_first")
+
+# How long after the last episode of a show starting another one still counts
+# as the same binge, and the bounds the rule accepts.
+BINGE_DEFAULT_WINDOW_MINUTES = 120
+BINGE_MAX_WINDOW_MINUTES = 24 * 60
 
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 # The kinds of block an ``otherwise`` may be. Another conditional block, or a
 # pause, would make the fallback harder to reason about than the block itself.
 OTHERWISE_TYPES = ("random", "sequential", "fixed", "nexup_trailers", "library_trailers", "coming_soon_list", "dynamic_preroll")
+
+
+@dataclass
+class BingeState:
+    """Where the episode starting sits in its show's binge session.
+
+    ``previous_item_id`` and ``previous_played_at`` (naive UTC) describe the
+    last episode of the same series this viewer started on this server before
+    this request, or None when NeXroll has no record of one. The binge rule
+    compares ``previous_played_at`` with the current UTC time against its own
+    window; the same episode starting again (a resume or retry) still counts as
+    its first showing.
+    """
+
+    current_item_id: Optional[str] = None
+    previous_item_id: Optional[str] = None
+    previous_played_at: Optional[datetime.datetime] = None
 
 
 @dataclass
@@ -97,12 +126,17 @@ class PlaybackContext:
     caller cannot know. ``trailer_count`` answers "how many NeX-Up trailers from
     this source would actually play" using the same eligibility as the trailer
     block itself, so a condition can never disagree with the block it guards.
+    ``binge`` is the episode's place in its show's binge session, when the
+    plugin named the show and viewer (Jellyfin and Emby only); None is unknown.
     """
 
     now: datetime.datetime
     media_type: Optional[str] = None
     # Which media server is asking: "plex", "jellyfin", "emby", or None.
     server: Optional[str] = None
+    binge: Optional[BingeState] = None
+    # UTC clock for elapsed-time rules; falls back to utcnow() when None.
+    now_utc: Optional[datetime.datetime] = None
     trailer_count: Optional[Callable[[str], int]] = None
     trailer_pool_count: Optional[Callable[[dict], Optional[int]]] = None
     availability_block: Optional[dict] = None
@@ -226,6 +260,43 @@ def _in_time_window(rule: dict, now: datetime.datetime) -> Optional[bool]:
     return True
 
 
+def _binge_window(rule) -> datetime.timedelta:
+    """The window a binge rule asks for, defaulted and bounded."""
+    try:
+        minutes = int(rule.get("window_minutes", BINGE_DEFAULT_WINDOW_MINUTES))
+    except (TypeError, ValueError):
+        minutes = BINGE_DEFAULT_WINDOW_MINUTES
+    minutes = max(1, min(minutes, BINGE_MAX_WINDOW_MINUTES))
+    return datetime.timedelta(minutes=minutes)
+
+
+def _window_text(rule) -> str:
+    minutes = int(_binge_window(rule).total_seconds() // 60)
+    if minutes % 60 == 0:
+        hours = minutes // 60
+        return f"{hours} hour" + ("" if hours == 1 else "s")
+    return f"{minutes} minute" + ("" if minutes == 1 else "s")
+
+
+def _first_in_binge(rule, ctx: PlaybackContext) -> Optional[bool]:
+    """True when the episode starting begins a binge, False when it continues one.
+
+    Unknown (None) when the request cannot say: what is starting is not a TV
+    episode, or an older plugin did not name the show and viewer.
+    """
+    if str(ctx.media_type or "").strip().lower() != "episode" or ctx.binge is None:
+        return None
+    binge = ctx.binge
+    if binge.previous_played_at is None:
+        return True
+    # The same episode starting again (resume, restart, a retried request) is
+    # still its own showing, not a later episode of the binge.
+    if binge.previous_item_id and binge.current_item_id and binge.previous_item_id == binge.current_item_id:
+        return True
+    now = ctx.now_utc or utcnow()
+    return now - binge.previous_played_at >= _binge_window(rule)
+
+
 def evaluate_rule(rule: dict, ctx: PlaybackContext) -> Optional[bool]:
     """True/False for a rule, or None when it cannot be answered here."""
     if not isinstance(rule, dict):
@@ -270,6 +341,8 @@ def evaluate_rule(rule: dict, ctx: PlaybackContext) -> Optional[bool]:
             result = None
         else:
             result = ctx.media_type.lower() == wanted
+    elif kind == "binge_first":
+        result = _first_in_binge(rule, ctx)
     elif kind == "time_window":
         result = _in_time_window(rule, ctx.now)
     elif kind == "audio_format":
@@ -380,6 +453,8 @@ def describe_condition(condition) -> str:
                 text += " in " + ", ".join(str(g) for g in rule["genres"])
         elif kind == "media_type":
             text = f"playing a {rule.get('value', '?')}"
+        elif kind == "binge_first":
+            text = f"the first episode of a binge (no episode of the show in the last {_window_text(rule)})"
         elif kind == "time_window":
             text = f"between {rule.get('start', '?')} and {rule.get('end', '?')}"
             if rule.get("days"):

@@ -128,11 +128,27 @@ public class NexrollIntroProvider : IIntroProvider
 
             var baseUrl = config.NexrollUrl.TrimEnd('/');
             var url = $"{baseUrl}/plugin/intros?media_type={Uri.EscapeDataString(mediaType)}&item_id={Uri.EscapeDataString(item.Id.ToString())}";
+            // An episode also names its show, so NeXroll can tell the first
+            // episode of a binge from the next one in the run. The viewer
+            // comes along below on every request.
+            if (item is Episode episode)
+            {
+                var seriesId = Convert.ToString(episode.SeriesId);
+                if (!string.IsNullOrWhiteSpace(seriesId) && seriesId != "0")
+                {
+                    url += $"&series_id={Uri.EscapeDataString(seriesId)}";
+                }
+            }
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(
                 config.TimeoutSeconds > 0 ? config.TimeoutSeconds : 5));
 
             using var request = BuildRequest(HttpMethod.Get, url, config);
+            var userId = Convert.ToString(user?.Id);
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                request.Headers.Add("X-Plugin-User-Id", userId);
+            }
             using var httpResponse = await _httpClient.SendAsync(request, cts.Token).ConfigureAwait(false);
             httpResponse.EnsureSuccessStatusCode();
 

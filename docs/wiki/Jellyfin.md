@@ -128,7 +128,7 @@ The API key is optional for now. With **Require Login** on, NeXroll names a plug
 The NeXroll Jellyfin plugin uses Jellyfin's `IIntroProvider` interface:
 
 1. **Preroll Fetch**: When a user presses play, Jellyfin calls the plugin's `GetIntros()` method
-2. **NeXroll API Call**: The plugin calls NeXroll's `/plugin/intros` endpoint to get the currently-active preroll list (respecting your schedules, fillers, and sequences)
+2. **NeXroll API Call**: The plugin calls NeXroll's `/plugin/intros` endpoint to get the currently-active preroll list (respecting your schedules, fillers, and sequences). For TV episodes, the plugin also sends the show and viewer so the **First episode of a binge** sequence rule can skip later episodes of a binge (plugin 1.14.3.0 on Jellyfin 10.11, or 1.15.3.0 on Jellyfin 12, or later)
 3. **Local Cache**: Preroll files are downloaded to a local cache directory via NeXroll's `/plugin/stream` endpoint. From NeXroll 2.2.8 with plugin 1.14.2 (Jellyfin 10.11) or 1.15.2 (Jellyfin 12), a file NeXroll rewrites under the same name, such as a regenerated Coming Soon list or a preroll uploaded again, is downloaded again on its next play, the old copy is removed, and Jellyfin measures its length again (also when Jellyfin reads NeXroll's files directly). Older versions keep playing the first copy they downloaded, and show the first length they measured
 4. **Database Registration**: Cached files are resolved via Jellyfin's `ILibraryManager` and saved as `Video` items in the database so Jellyfin can play them
 5. **Playback Injection**: The plugin returns `IntroInfo` items with the registered `ItemId` — Jellyfin plays them before the main content

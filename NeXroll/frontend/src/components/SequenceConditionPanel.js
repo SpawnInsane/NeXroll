@@ -142,6 +142,15 @@ const SequenceConditionPanel = ({ condition, otherwise, onChange, categories = [
               <p className="nx-server-note"><strong>Jellyfin &amp; Emby</strong> say whether a movie or an episode is starting. Plex only runs prerolls before movies, so on Plex it is always a movie.</p>
             </>}
 
+            {rule.kind === 'binge_first' && <>
+              <label className="nx-draft-field"><span>Another episode of the show within (minutes)</span>
+                <input type="number" min="1" max="1440" value={rule.window_minutes ?? 120}
+                  onChange={event => updateRule(i, { window_minutes: Math.max(1, Math.min(1440, Number(event.target.value) || 1)) })} />
+              </label>
+              <p className="nx-draft-field-hint">Plays only before the first episode of a show this viewer starts. The next episodes of that show they watch within the window skip it, so the prerolls play once per binge instead of before every episode.</p>
+              <p className="nx-server-note"><strong>Jellyfin &amp; Emby only</strong>, with the NeXroll Intros plugin (1.14.3 / 1.15.3 or later). On Plex this rule is never met and the Otherwise plays.</p>
+            </>}
+
             {rule.kind === 'time_window' && <>
               <div className="nx-draft-condition-pair even">
                 <label className="nx-draft-field"><span>From</span>

@@ -63,6 +63,9 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
   // Movie or TV episode, for "Movie or episode" rules (always a movie on Plex).
   const [previewEpisode, setPreviewEpisode] = useState(false);
   const hasMediaTypeRules = blocks.some(block => block.condition?.rules?.some(rule => rule.kind === 'media_type'));
+  // Binge position for "First episode of a binge" rules; '' is unknown, as on Plex.
+  const [previewBinge, setPreviewBinge] = useState('');
+  const hasBingeRules = blocks.some(block => block.condition?.rules?.some(rule => rule.kind === 'binge_first'));
   const hasServerRules = blocks.some(block => block.condition?.rules?.some(rule => rule.kind === 'server'));
   const sequenceGenres = genresInSequence(blocks);
   // Tag and file path to preview tag and file path rules as; '' is unknown, as on Plex.
@@ -293,9 +296,12 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
     if (previewAudio) params.set('audio_format', previewAudio);
     if (hasServerRules) params.set('server', previewServer);
     if (previewEpisode) params.set('media_type', 'episode');
+    if (previewBinge) params.set('binge', previewBinge);
     if (previewTag) params.set('tags', previewTag);
     if (previewPath.trim()) params.set('file_path', previewPath.trim());
-    const genreQuery = params.size ? `?${params}` : '';
+    // toString() rather than size: older browsers (and jsdom) lack URLSearchParams.size.
+    const queryString = params.toString();
+    const genreQuery = queryString ? `?${queryString}` : '';
     fetch(`/sequences/evaluate-conditions${genreQuery}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -349,7 +355,7 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
       controller.abort();
       if (innerCleanup) innerCleanup();
     };
-  }, [isOpen, modalOpenCounter, getBlockPrerolls, previewGenre, previewAudio, previewServer, hasServerRules, previewTag, previewPath, previewEpisode]);
+  }, [isOpen, modalOpenCounter, getBlockPrerolls, previewGenre, previewAudio, previewServer, hasServerRules, previewTag, previewPath, previewEpisode, previewBinge]);
 
   // Start playback
   const startPlayback = () => {
@@ -644,11 +650,27 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
             <select aria-label="Preview media type" value={previewEpisode ? 'episode' : 'movie'} onChange={event => {
               const episode = event.target.value === 'episode';
               setPreviewEpisode(episode);
+              if (!episode) setPreviewBinge('');
               // Plex only runs prerolls before movies.
               if (episode && previewServer === 'plex') setPreviewServer('jellyfin');
             }}>
               <option value="movie">A movie</option>
               <option value="episode">A TV episode (Jellyfin or Emby)</option>
+            </select>
+          </label>}
+          {hasBingeRules && <label style={{ fontSize: 13, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            Binge session
+            <select aria-label="Preview binge session" value={previewBinge} onChange={event => {
+              const value = event.target.value;
+              setPreviewBinge(value);
+              if (value) {
+                setPreviewEpisode(true);
+                if (previewServer === 'plex') setPreviewServer('jellyfin');
+              }
+            }}>
+              <option value="">Unknown / Plex</option>
+              <option value="first">First episode of a show</option>
+              <option value="later">Later episode (continuing a binge)</option>
             </select>
           </label>}
           {hasServerRules && <label style={{ fontSize: 13, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -689,7 +711,7 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
               }}
             >
               <strong>
-                Conditions, checked as if {previewEpisode ? (previewGenre ? `a ${previewGenre} TV episode` : 'a TV episode') : (previewGenre ? `a ${previewGenre} movie` : 'a movie')} were starting now{hasServerRules ? ` on ${serverLabel(previewServer)}` : ''}
+                Conditions, checked as if {previewEpisode ? (previewGenre ? `a ${previewGenre} TV episode` : 'a TV episode') : (previewGenre ? `a ${previewGenre} movie` : 'a movie')} were starting now{previewBinge ? `, ${previewBinge === 'first' ? 'the first episode of a show' : 'a later episode of the same show'}` : ''}{hasServerRules ? ` on ${serverLabel(previewServer)}` : ''}
                 {sequenceGenres.length > 0 && !previewGenre && !previewAudio ? ' with unknown genre, as on Plex' : ''}:
               </strong>
               {conditionNotes.map(note => (
@@ -703,7 +725,7 @@ const SequencePreviewModal = ({ isOpen, onClose, blocks = [], categories = [], p
                       ? <>is skipped, because block {note.winner + 1} in its Else if chain already played.</>
                     : <>
                       {note.outcome === 'skipped' ? 'is skipped' : 'plays its alternative'}
-                      {!previewGenre && !previewAudio && !previewTag && !previewPath.trim() && needsPlaybackInfo(note.condition)
+                      {!previewGenre && !previewAudio && !previewTag && !previewPath.trim() && !previewBinge && needsPlaybackInfo(note.condition)
                         ? ', because the required playback metadata is unknown, as on Plex.'
                         : <>{' '}because this is not true: {describeCondition(note.condition)}.</>}
                     </>}

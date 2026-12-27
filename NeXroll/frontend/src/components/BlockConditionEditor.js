@@ -142,6 +142,22 @@ const RuleRow = ({ rule, index, onChange, onRemove, canRemove }) => {
           </select>
         )}
 
+        {rule.kind === 'binge_first' && (
+          <>
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>within the last</span>
+            <input
+              type="number"
+              min="1"
+              max="1440"
+              aria-label="Binge window in minutes"
+              value={rule.window_minutes ?? 120}
+              onChange={(e) => set({ window_minutes: Math.max(1, Math.min(1440, parseInt(e.target.value, 10) || 1)) })}
+              style={{ ...inputStyle, width: '80px' }}
+            />
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>minutes</span>
+          </>
+        )}
+
         {rule.kind === 'time_window' && (
           <>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>from</span>
@@ -250,6 +266,14 @@ const RuleRow = ({ rule, index, onChange, onRemove, canRemove }) => {
 
       {rule.kind === 'audio_format' && <AudioFormatRule rule={rule} onChange={set} />}
       {rule.kind === 'server' && <ServerRule rule={rule} onChange={set} />}
+      {rule.kind === 'binge_first' && (
+        <small style={hintStyle}>
+          Plays only before the first episode of a show this viewer starts. The next episodes of that show they
+          watch within the window skip it, so the prerolls play once per binge instead of before every episode.
+          <strong> Jellyfin &amp; Emby only</strong>, with the NeXroll Intros plugin (1.14.3 / 1.15.3 or later):
+          on Plex this rule is never met and the Otherwise plays.
+        </small>
+      )}
       {rule.kind === 'media_type' && (
         <small style={hintStyle}>
           Jellyfin and Emby tell NeXroll what is about to play. Plex only runs prerolls before movies,
