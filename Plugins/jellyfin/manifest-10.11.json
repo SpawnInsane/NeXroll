@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.14.3.0",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/SpawnInsane/NeXroll/main/Plugins/jellyfin/packages/NeXroll.Jellyfin-1.14.3.0-repository.zip",
+        "checksum": "6aaee7d18e71f274e1cecc338d588913",
+        "timestamp": "2026-12-27T06:24:03Z",
+        "changelog": "NeXroll Intros 1.14.3.0: episode intros also send the show and viewer, for the First episode of a binge sequence rule. Repository package enables automatic plugin updates."
+      },
+      {
         "version": "1.14.2.0",
         "targetAbi": "10.11.0.0",
         "sourceUrl": "https://github.com/JFLXCLOUD/NeXroll/releases/download/v2.2.8/NeXroll.Jellyfin-1.14.2.0-repository.zip",

@@ -14,6 +14,11 @@ https://raw.githubusercontent.com/JFLXCLOUD/NeXroll/main/Plugins/jellyfin/manife
 https://raw.githubusercontent.com/JFLXCLOUD/NeXroll/main/Plugins/jellyfin/manifest-10.11.json
 ```
 
+> **Fork catalog:** this fork hosts its own repository manifests with the plugin builds from this branch (the binge-session plugin versions 1.14.3.0 / 1.15.3.0):
+> `https://raw.githubusercontent.com/SpawnInsane/NeXroll/main/Plugins/jellyfin/manifest.json` (Jellyfin 12) or
+> `https://raw.githubusercontent.com/SpawnInsane/NeXroll/main/Plugins/jellyfin/manifest-10.11.json` (Jellyfin 10.11).
+> Use one repository matching your server; the fork manifest still lists the earlier upstream versions below its newest one.
+
 Enable the repository, open **Catalog**, and install **NeXroll Intros**. Restart Jellyfin after installation. Future plugin versions are picked up by Jellyfin's **Update Plugins** scheduled task; restart Jellyfin after an update to load it.
 
 Use only the repository matching your server. When upgrading Jellyfin from 10.11 to 12, remove the 10.11 repository and add the 12 repository, then install the compatible plugin.
